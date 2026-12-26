@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -236,17 +237,19 @@ func (a *App) runBuild(
 	}()
 
 	attr := fmt.Sprintf(".#nixosConfigurations.%s.config.system.build.toplevel", host)
-	cmd := exec.CommandContext(
-		buildCtx,
-		"nix",
+	maxJobs := a.maxJobsForBuild(buildCtx, repoDir)
+	args := []string{
 		"--extra-experimental-features",
 		"nix-command",
 		"--extra-experimental-features",
 		"flakes",
 		"build",
 		"--print-out-paths",
-		attr,
-	)
+	}
+	if maxJobs != "" {
+		args = append(args, "--max-jobs", maxJobs)
+	}
+	cmd := exec.CommandContext(buildCtx, "nix", append(args, attr)...)
 	cmd.Dir = repoDir
 	var output bytes.Buffer
 	cmd.Stdout = &output
@@ -263,11 +266,31 @@ func (a *App) runBuild(
 		if errors.As(err, &exitErr) {
 			code := exitErr.ExitCode()
 			exitCode = &code
-		} else if buildCtx.Err() != nil {
+		}
+		if buildCtx.Err() != nil {
 			status = "cancelled"
 			logText += "\nBuild cancelled by NixHostForge.\n"
-		} else {
+		} else if exitErr == nil {
 			logText += "\n" + err.Error() + "\n"
+		}
+		if status == "failed" && suspectedBuildOOM(err, logText) {
+			jobs, _ := strconv.ParseUint(maxJobs, 10, 32)
+			if maxJobs == "" {
+				var readErr error
+				jobs, readErr = inheritedMaxJobs(buildCtx, repoDir)
+				if readErr != nil {
+					log.Printf("read Nix max-jobs after suspected OOM: %v", readErr)
+					jobs = 0
+				}
+			}
+			if backoff := a.backOffMaxJobs(jobs, time.Now()); backoff != nil {
+				logText += fmt.Sprintf(
+					"\nNixHostForge: suspected out-of-memory failure; capping max-jobs at %d until %s.\n",
+					backoff.Limit,
+					backoff.Until.UTC().Format(time.RFC3339),
+				)
+				a.broadcastStatusUpdate()
+			}
 		}
 	}
 	if err := a.store.FinishBuild(context.Background(), id, status, exitCode, outputPath, logText); err != nil {

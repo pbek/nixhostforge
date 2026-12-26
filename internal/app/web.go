@@ -27,10 +27,12 @@ type settingsRepository struct {
 }
 
 type settingsScheduler struct {
-	Interval           string `json:"interval"`
-	IntervalMutable    bool   `json:"intervalMutable"`
-	Concurrency        int    `json:"concurrency"`
-	ConcurrencyMutable bool   `json:"concurrencyMutable"`
+	Interval           string          `json:"interval"`
+	IntervalMutable    bool            `json:"intervalMutable"`
+	Concurrency        int             `json:"concurrency"`
+	ConcurrencyMutable bool            `json:"concurrencyMutable"`
+	MaxJobs            string          `json:"maxJobs"`
+	MaxJobsBackoff     *maxJobsBackoff `json:"maxJobsBackoff"`
 }
 
 type settingsPublicURL struct {
@@ -44,8 +46,9 @@ type repositoryRequest struct {
 }
 
 type schedulerRequest struct {
-	Interval    string `json:"interval"`
-	Concurrency int    `json:"concurrency"`
+	Interval    string  `json:"interval"`
+	Concurrency int     `json:"concurrency"`
+	MaxJobs     *string `json:"maxJobs"`
 }
 
 type publicURLRequest struct {
@@ -114,6 +117,7 @@ type pageData struct {
 	Config          Config
 	Repo            RepositoryConfig
 	Scheduler       SchedulerConfig
+	MaxJobsBackoff  *maxJobsBackoff
 	PublicURL       PublicURLConfig
 	Status          SchedulerStatus
 	Hosts           []Host
@@ -393,7 +397,12 @@ func (a *App) settings(w http.ResponseWriter, r *http.Request) {
 			}
 			a.TriggerCheck(r.Context())
 		case "scheduler":
-			if err := a.SaveSchedulerConfig(r.Context(), r.FormValue("interval"), r.FormValue("concurrency")); err != nil {
+			var maxJobs *string
+			if r.Form.Has("max_jobs") {
+				value := r.FormValue("max_jobs")
+				maxJobs = &value
+			}
+			if err := a.SaveSchedulerConfig(r.Context(), r.FormValue("interval"), r.FormValue("concurrency"), maxJobs); err != nil {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
@@ -444,6 +453,8 @@ func (a *App) settingsData(ctx context.Context) settingsResponse {
 			IntervalMutable:    scheduler.IntervalMutable,
 			Concurrency:        scheduler.Concurrency,
 			ConcurrencyMutable: scheduler.ConcurrencyMutable,
+			MaxJobs:            scheduler.MaxJobs,
+			MaxJobsBackoff:     a.activeMaxJobsBackoff(time.Now()),
 		},
 		PublicURL:        settingsPublicURL(publicURL),
 		NotificationURL:  strings.Join(notificationURLs, "\n"),
@@ -487,7 +498,7 @@ func (a *App) apiSettingsScheduler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, "invalid JSON body", http.StatusBadRequest)
 		return
 	}
-	if err := a.SaveSchedulerConfig(r.Context(), req.Interval, strconv.Itoa(req.Concurrency)); err != nil {
+	if err := a.SaveSchedulerConfig(r.Context(), req.Interval, strconv.Itoa(req.Concurrency), req.MaxJobs); err != nil {
 		writeJSONError(w, err.Error(), http.StatusBadRequest)
 		return
 	}

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Set Nix `max-jobs` per host build in Settings, or leave it blank to use the existing Nix configuration.
+- Temporarily halve the local Nix job limit for subsequent builds after a suspected out-of-memory failure, down to a minimum of one job. The cap expires after 30 minutes and is shown in Settings and the failed build log.
+
 ## 0.7.1
 
 ### Fixed

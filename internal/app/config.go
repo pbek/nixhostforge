@@ -39,6 +39,7 @@ type SchedulerConfig struct {
 	IntervalMutable    bool
 	Concurrency        int
 	ConcurrencyMutable bool
+	MaxJobs            string
 }
 
 type PublicURLConfig struct {
@@ -190,11 +191,22 @@ func (a *App) SchedulerConfig(ctx context.Context) SchedulerConfig {
 		IntervalMutable:    intervalMutable,
 		Concurrency:        concurrency,
 		ConcurrencyMutable: concurrencyMutable,
+		MaxJobs:            a.configuredMaxJobs(ctx),
 	}
 }
 
-func (a *App) SaveSchedulerConfig(ctx context.Context, intervalText, concurrencyText string) error {
+func (a *App) configuredMaxJobs(ctx context.Context) string {
+	value, _, _ := a.store.GetSetting(ctx, "max_jobs")
+	return value
+}
+
+func (a *App) SaveSchedulerConfig(
+	ctx context.Context,
+	intervalText, concurrencyText string,
+	maxJobs *string,
+) error {
 	current := a.SchedulerConfig(ctx)
+	settings := make(map[string]string)
 	if current.IntervalMutable {
 		intervalText = strings.TrimSpace(intervalText)
 		if intervalText == "" {
@@ -207,9 +219,7 @@ func (a *App) SaveSchedulerConfig(ctx context.Context, intervalText, concurrency
 		if interval < time.Minute {
 			return errors.New("interval must be at least 1m")
 		}
-		if err := a.store.SetSetting(ctx, "interval", interval.String()); err != nil {
-			return err
-		}
+		settings["interval"] = interval.String()
 	}
 
 	if current.ConcurrencyMutable {
@@ -220,15 +230,28 @@ func (a *App) SaveSchedulerConfig(ctx context.Context, intervalText, concurrency
 		if concurrency < 1 || concurrency > 64 {
 			return errors.New("concurrency must be between 1 and 64")
 		}
-		if err := a.store.SetSetting(ctx, "concurrency", strconv.Itoa(concurrency)); err != nil {
-			return err
+		settings["concurrency"] = strconv.Itoa(concurrency)
+	}
+
+	if maxJobs != nil {
+		value := strings.TrimSpace(*maxJobs)
+		if value != "" {
+			jobs, err := strconv.ParseUint(value, 10, 32)
+			if err != nil {
+				return errors.New(
+					"max-jobs must be a whole number between 0 and 4294967295, or blank to use Nix's setting",
+				)
+			}
+			value = strconv.FormatUint(jobs, 10)
 		}
+		settings["max_jobs"] = value
+	}
+	if err := a.store.setSettings(ctx, settings); err != nil {
+		return err
 	}
 
 	a.signalScheduler()
-	a.slotsMu.Lock()
-	a.slotsCond.Broadcast()
-	a.slotsMu.Unlock()
+	a.broadcastSlotUpdate()
 	return nil
 }
 

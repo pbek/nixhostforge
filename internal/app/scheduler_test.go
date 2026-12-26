@@ -5,7 +5,10 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -43,6 +46,69 @@ func TestLastStorePath(t *testing.T) {
 	got := lastStorePath("building\n/nix/store/abc-host\n")
 	if got != "/nix/store/abc-host" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestBuildMaxJobsBackoff(t *testing.T) {
+	ctx := context.Background()
+	cfg := DefaultConfig()
+	cfg.StateDir = t.TempDir()
+	app, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = app.Close() }()
+
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := "#!" + sh + `
+case "$*" in
+  *"config show max-jobs") echo 8; exit 0 ;;
+  *".oom."*) echo "builder failed due to signal 9 (Killed)" >&2; exit 1 ;;
+esac
+echo "$*"
+echo "/nix/store/fake-host"
+`
+	if err := os.WriteFile(filepath.Join(cfg.StateDir, "nix"), []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", cfg.StateDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	run := func(host string) *Build {
+		t.Helper()
+		pending := app.addPendingBuild(host, "repo", "main", "commit", true)
+		app.runBuild(ctx, pending, cfg.StateDir, "repo", "main", host, "commit", true)
+		build, err := app.store.LatestBuildFor(ctx, host, "repo", "main", "commit")
+		if err != nil || build == nil {
+			t.Fatalf("load build for %s: %v", host, err)
+		}
+		return build
+	}
+
+	if build := run("before"); strings.Contains(build.Log, "--max-jobs") {
+		t.Fatalf("blank setting should inherit Nix max-jobs, log: %s", build.Log)
+	}
+	if build := run("oom"); build.Status != "failed" ||
+		!strings.Contains(build.Log, "capping max-jobs at 4") {
+		t.Fatalf("expected failure with a backoff in the log: %+v", build)
+	}
+	if build := run("after"); build.Status != "success" ||
+		!strings.Contains(build.Log, "--max-jobs 4") {
+		t.Fatalf("expected subsequent build to run with max-jobs 4: %+v", build)
+	}
+	backoff := app.activeMaxJobsBackoff(time.Now())
+	if backoff == nil || app.activeMaxJobsBackoff(backoff.Until) != nil {
+		t.Fatal("expected the backoff to expire at its deadline")
+	}
+
+	jobs := "1"
+	if err := app.SaveSchedulerConfig(ctx, "15m", "1", &jobs); err != nil {
+		t.Fatal(err)
+	}
+	if build := run("lower-config"); !strings.Contains(build.Log, "--max-jobs 1") {
+		t.Fatalf("backoff must not raise a lower configured limit, log: %s", build.Log)
 	}
 }
 

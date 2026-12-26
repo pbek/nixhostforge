@@ -124,11 +124,30 @@ func (s *Store) GetSetting(ctx context.Context, key string) (string, bool, error
 func (s *Store) SetSetting(ctx context.Context, key, value string) error {
 	_, err := s.db.ExecContext(
 		ctx,
-		`insert into settings(key, value) values(?, ?) on conflict(key) do update set value = excluded.value`,
+		upsertSetting,
 		key,
 		value,
 	)
 	return err
+}
+
+const upsertSetting = `insert into settings(key, value) values(?, ?) on conflict(key) do update set value = excluded.value`
+
+func (s *Store) setSettings(ctx context.Context, settings map[string]string) error {
+	if len(settings) == 0 {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for key, value := range settings {
+		if _, err := tx.ExecContext(ctx, upsertSetting, key, value); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *Store) DeleteSetting(ctx context.Context, key string) error {

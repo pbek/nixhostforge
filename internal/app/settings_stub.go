@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 )
 
 func (a *App) settingsApp(w http.ResponseWriter, r *http.Request) {
@@ -28,6 +29,7 @@ func (a *App) settingsApp(w http.ResponseWriter, r *http.Request) {
 		a.render(w, r, "login", data)
 	case r.URL.Path == "/settings":
 		data.Title = "Settings"
+		data.MaxJobsBackoff = a.activeMaxJobsBackoff(time.Now())
 		data.NotificationURL, _, _ = a.store.GetSetting(r.Context(), "notification_url")
 		a.render(w, r, "settings", data)
 	case r.URL.Path == "/hosts":

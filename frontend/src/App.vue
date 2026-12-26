@@ -59,6 +59,8 @@ const settings = reactive({
     intervalMutable: false,
     concurrency: 1,
     concurrencyMutable: false,
+    maxJobs: "",
+    maxJobsBackoff: null,
   },
   publicUrl: {
     url: "",
@@ -80,6 +82,7 @@ function sseConnect() {
   sseSource = new EventSource("/api/events");
   sseSource.addEventListener("connected", () => {
     liveConnected.value = true;
+    if (path.value === "/settings") refreshStatusData();
   });
   sseSource.addEventListener("builds", () => {
     refreshBuildsData();
@@ -133,6 +136,9 @@ async function refreshStatusData() {
   try {
     if (path.value === "/") {
       applyDashboard(await request("/api/dashboard"));
+    } else if (path.value === "/settings") {
+      const { scheduler } = await request("/api/settings");
+      settings.scheduler.maxJobsBackoff = scheduler.maxJobsBackoff;
     }
   } catch {
     // Silently ignore
@@ -145,10 +151,10 @@ const authenticatedPage = computed(
 const currentBuildId = computed(() =>
   path.value.startsWith("/builds/") ? path.value.replace("/builds/", "") : "",
 );
-const schedulerMutable = computed(
-  () =>
-    settings.scheduler.intervalMutable || settings.scheduler.concurrencyMutable,
-);
+const activeMaxJobsBackoff = computed(() => {
+  const backoff = settings.scheduler.maxJobsBackoff;
+  return backoff && now.value < Date.parse(backoff.until) ? backoff : null;
+});
 const pageName = computed(() => {
   if (path.value === "/setup") return "Setup";
   if (path.value === "/login") return "Login";
@@ -1325,9 +1331,7 @@ watch(
                   >Control how often checks run and how many builds can run in
                   parallel.</v-card-subtitle
                 ><v-card-text
-                  ><v-form
-                    v-if="schedulerMutable"
-                    @submit.prevent="saveScheduler"
+                  ><v-form @submit.prevent="saveScheduler"
                     ><v-text-field
                       v-if="settings.scheduler.intervalMutable"
                       v-model="settings.scheduler.interval"
@@ -1356,30 +1360,34 @@ watch(
                         settings.scheduler.concurrency
                       }}</span>
                     </div>
+                    <v-text-field
+                      v-model="settings.scheduler.maxJobs"
+                      label="Nix max-jobs"
+                      inputmode="numeric"
+                      placeholder="Use Nix configuration"
+                      hint="Local Nix jobs per host build. Leave blank to use Nix’s setting; 0 disables local builds."
+                      persistent-hint
+                      variant="outlined"
+                    />
+                    <v-alert
+                      v-if="activeMaxJobsBackoff"
+                      class="mb-4"
+                      color="warning"
+                      variant="tonal"
+                    >
+                      Suspected out-of-memory failure: Nix max-jobs is capped at
+                      {{ activeMaxJobsBackoff.limit }} until
+                      {{
+                        new Date(activeMaxJobsBackoff.until).toLocaleString()
+                      }}.
+                    </v-alert>
                     <v-btn
                       type="submit"
                       color="primary"
                       :loading="saving.scheduler"
                       >Save Scheduler Settings</v-btn
                     ></v-form
-                  >
-                  <div v-else class="d-flex flex-column ga-3">
-                    <div>
-                      Interval:
-                      <span class="readonly-value">{{
-                        settings.scheduler.interval
-                      }}</span>
-                    </div>
-                    <div>
-                      Concurrency:
-                      <span class="readonly-value">{{
-                        settings.scheduler.concurrency
-                      }}</span>
-                    </div>
-                    <v-alert color="info" variant="tonal"
-                      >Configured by static config or the NixOS module.</v-alert
-                    >
-                  </div></v-card-text
+                  ></v-card-text
                 ></v-card
               ></v-col
             >

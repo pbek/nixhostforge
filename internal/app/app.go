@@ -20,6 +20,9 @@ type App struct {
 	slotsCond  *sync.Cond
 	activeSlot int
 
+	maxJobsMu      sync.Mutex
+	maxJobsBackoff maxJobsBackoff
+
 	runningMu sync.Mutex
 	running   map[int64]runningBuild
 
