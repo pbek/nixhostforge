@@ -228,7 +228,10 @@ func TestNotificationURLsForStatus(t *testing.T) {
 }
 
 func TestNotificationBuildURL(t *testing.T) {
-	if got := notificationBuildURL("https://nixhostforge.example.com/", 42); got != "https://nixhostforge.example.com/builds/42" {
+	if got := notificationBuildURL(
+		"https://nixhostforge.example.com/",
+		42,
+	); got != "https://nixhostforge.example.com/builds/42" {
 		t.Fatalf("notificationBuildURL() = %q", got)
 	}
 	if got := notificationBuildURL("", 42); got != "" {
@@ -254,14 +257,20 @@ func TestSavePublicURLConfig(t *testing.T) {
 	if err := app.SavePublicURLConfig(ctx, "ftp://nixhostforge.example.com"); err == nil {
 		t.Fatalf("SavePublicURLConfig() accepted non-HTTP URL")
 	}
-	if err := app.SavePublicURLConfig(ctx, "https://nixhostforge.example.com?token=secret"); err == nil {
+	if err := app.SavePublicURLConfig(
+		ctx,
+		"https://nixhostforge.example.com?token=secret",
+	); err == nil {
 		t.Fatalf("SavePublicURLConfig() accepted URL with query string")
 	}
 }
 
 func TestGitHubCommitURL(t *testing.T) {
 	commit := "abcdef1234567890"
-	if got := githubCommitURL("git@github.com:owner/repo.git", commit); got != "https://github.com/owner/repo/commit/"+commit {
+	if got := githubCommitURL(
+		"git@github.com:owner/repo.git",
+		commit,
+	); got != "https://github.com/owner/repo/commit/"+commit {
 		t.Fatalf("githubCommitURL() = %q", got)
 	}
 	if got := githubCommitURL("https://example.com/owner/repo.git", commit); got != "" {

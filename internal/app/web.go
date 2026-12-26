@@ -391,7 +391,11 @@ func (a *App) settings(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		switch r.FormValue("section") {
 		case "repository":
-			if err := a.SaveRepositoryConfig(r.Context(), r.FormValue("repository"), r.FormValue("branch")); err != nil {
+			if err := a.SaveRepositoryConfig(
+				r.Context(),
+				r.FormValue("repository"),
+				r.FormValue("branch"),
+			); err != nil {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
@@ -402,7 +406,12 @@ func (a *App) settings(w http.ResponseWriter, r *http.Request) {
 				value := r.FormValue("max_jobs")
 				maxJobs = &value
 			}
-			if err := a.SaveSchedulerConfig(r.Context(), r.FormValue("interval"), r.FormValue("concurrency"), maxJobs); err != nil {
+			if err := a.SaveSchedulerConfig(
+				r.Context(),
+				r.FormValue("interval"),
+				r.FormValue("concurrency"),
+				maxJobs,
+			); err != nil {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
@@ -419,7 +428,11 @@ func (a *App) settings(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
-			if err := a.store.SetSetting(r.Context(), "notification_url", notificationValue); err != nil {
+			if err := a.store.SetSetting(
+				r.Context(),
+				"notification_url",
+				notificationValue,
+			); err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
@@ -498,7 +511,12 @@ func (a *App) apiSettingsScheduler(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, "invalid JSON body", http.StatusBadRequest)
 		return
 	}
-	if err := a.SaveSchedulerConfig(r.Context(), req.Interval, strconv.Itoa(req.Concurrency), req.MaxJobs); err != nil {
+	if err := a.SaveSchedulerConfig(
+		r.Context(),
+		req.Interval,
+		strconv.Itoa(req.Concurrency),
+		req.MaxJobs,
+	); err != nil {
 		writeJSONError(w, err.Error(), http.StatusBadRequest)
 		return
 	}

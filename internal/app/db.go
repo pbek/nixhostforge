@@ -71,13 +71,25 @@ func (s *Store) migrate() error {
 			return err
 		}
 	}
-	if err := s.ensureColumn("builds", "repository", `alter table builds add column repository text not null default ''`); err != nil {
+	if err := s.ensureColumn(
+		"builds",
+		"repository",
+		`alter table builds add column repository text not null default ''`,
+	); err != nil {
 		return err
 	}
-	if err := s.ensureColumn("builds", "branch", `alter table builds add column branch text not null default ''`); err != nil {
+	if err := s.ensureColumn(
+		"builds",
+		"branch",
+		`alter table builds add column branch text not null default ''`,
+	); err != nil {
 		return err
 	}
-	if err := s.ensureColumn("hosts", "priority", `alter table hosts add column priority integer not null default 0`); err != nil {
+	if err := s.ensureColumn(
+		"hosts",
+		"priority",
+		`alter table hosts add column priority integer not null default 0`,
+	); err != nil {
 		return err
 	}
 	_, err := s.db.Exec(
@@ -163,7 +175,12 @@ func (s *Store) UpsertHosts(ctx context.Context, names []string) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 	for _, name := range names {
-		if _, err := tx.ExecContext(ctx, `insert into hosts(name, enabled, discovered_at) values(?, 0, ?) on conflict(name) do update set discovered_at = excluded.discovered_at`, name, now); err != nil {
+		if _, err := tx.ExecContext(
+			ctx,
+			`insert into hosts(name, enabled, discovered_at) values(?, 0, ?) on conflict(name) do update set discovered_at = excluded.discovered_at`,
+			name,
+			now,
+		); err != nil {
 			return err
 		}
 	}
@@ -187,7 +204,16 @@ func (s *Store) Hosts(ctx context.Context) ([]Host, error) {
 		var enabled int
 		var discovered string
 		var lastBuildAt sql.NullString
-		if err := rows.Scan(&h.Name, &enabled, &h.Priority, &discovered, &h.LastStatus, &h.LastCommit, &h.LastBuildID, &lastBuildAt); err != nil {
+		if err := rows.Scan(
+			&h.Name,
+			&enabled,
+			&h.Priority,
+			&discovered,
+			&h.LastStatus,
+			&h.LastCommit,
+			&h.LastBuildID,
+			&lastBuildAt,
+		); err != nil {
 			return nil, err
 		}
 		h.Enabled = enabled == 1
@@ -241,7 +267,12 @@ func (s *Store) SetHostPriorities(ctx context.Context, priorities map[string]int
 	}
 	defer func() { _ = tx.Rollback() }()
 	for name, priority := range priorities {
-		if _, err := tx.ExecContext(ctx, `update hosts set priority = ? where name = ?`, priority, name); err != nil {
+		if _, err := tx.ExecContext(
+			ctx,
+			`update hosts set priority = ? where name = ?`,
+			priority,
+			name,
+		); err != nil {
 			return err
 		}
 	}
@@ -430,7 +461,21 @@ func scanBuild(scanner buildScanner) (*Build, error) {
 	var started, finished sql.NullString
 	var exit sql.NullInt64
 	var manual, notification int
-	if err := scanner.Scan(&b.ID, &b.Host, &b.Repository, &b.Branch, &b.CommitHash, &b.Status, &started, &finished, &exit, &b.OutputPath, &b.Log, &manual, &notification); err != nil {
+	if err := scanner.Scan(
+		&b.ID,
+		&b.Host,
+		&b.Repository,
+		&b.Branch,
+		&b.CommitHash,
+		&b.Status,
+		&started,
+		&finished,
+		&exit,
+		&b.OutputPath,
+		&b.Log,
+		&manual,
+		&notification,
+	); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}

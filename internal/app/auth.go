@@ -124,7 +124,13 @@ func (a *App) createSession(ctx context.Context, w http.ResponseWriter) error {
 	}
 	now := time.Now().UTC()
 	expires := now.Add(30 * 24 * time.Hour)
-	if _, err := a.store.db.ExecContext(ctx, `insert into sessions(token_hash, created_at, expires_at) values(?, ?, ?)`, tokenHash(token), now.Format(time.RFC3339Nano), expires.Format(time.RFC3339Nano)); err != nil {
+	if _, err := a.store.db.ExecContext(
+		ctx,
+		`insert into sessions(token_hash, created_at, expires_at) values(?, ?, ?)`,
+		tokenHash(token),
+		now.Format(time.RFC3339Nano),
+		expires.Format(time.RFC3339Nano),
+	); err != nil {
 		return err
 	}
 	http.SetCookie(

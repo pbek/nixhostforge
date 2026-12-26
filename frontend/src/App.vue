@@ -902,8 +902,7 @@ watch(
                   on
                   <span class="readonly-value">{{
                     dashboard.repository.branch
-                  }}</span
-                  >.
+                  }}</span>.
                 </p>
                 <p v-else class="text-medium-emphasis mb-0">
                   No repository configured yet. Add one in Settings to start

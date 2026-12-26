@@ -163,7 +163,12 @@ func (a *App) checkOnce(ctx context.Context) {
 		if !ShouldBuild(previous, false) {
 			continue
 		}
-		if n := a.cancelSupersededPendingBuilds(host, repoConfig.Repository, repoConfig.Branch, commit); n > 0 {
+		if n := a.cancelSupersededPendingBuilds(
+			host,
+			repoConfig.Repository,
+			repoConfig.Branch,
+			commit,
+		); n > 0 {
 			log.Printf("cancelled %d superseded pending build(s) for host %s", n, host)
 			a.broadcastBuildsUpdate()
 		}
@@ -293,7 +298,14 @@ func (a *App) runBuild(
 			}
 		}
 	}
-	if err := a.store.FinishBuild(context.Background(), id, status, exitCode, outputPath, logText); err != nil {
+	if err := a.store.FinishBuild(
+		context.Background(),
+		id,
+		status,
+		exitCode,
+		outputPath,
+		logText,
+	); err != nil {
 		log.Printf("finish build: %v", err)
 	}
 	a.broadcastBuildsUpdate()
