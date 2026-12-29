@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Wait 30 minutes before automatically retrying the same host and revision after a service restart interrupted its build. Manual builds and new revisions can still run immediately.
+- Bound build output retained in memory to 1 MiB per build, keeping the beginning and end of longer logs.
+
 ## 0.8.0
 
 ### Added

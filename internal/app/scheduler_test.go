@@ -15,6 +15,9 @@ import (
 )
 
 func TestShouldBuild(t *testing.T) {
+	now := time.Now()
+	recent := now.Add(-time.Minute)
+	expired := now.Add(-restartRetryDelay)
 	tests := []struct {
 		name     string
 		previous *Build
@@ -25,7 +28,42 @@ func TestShouldBuild(t *testing.T) {
 		{name: "success skipped", previous: &Build{Status: "success"}, want: false},
 		{name: "failed skipped", previous: &Build{Status: "failed"}, want: false},
 		{name: "running skipped", previous: &Build{Status: "running"}, want: false},
-		{name: "cancelled retried", previous: &Build{Status: "cancelled"}, want: true},
+		{
+			name: "pause cancellation retried",
+			previous: &Build{
+				Status:     "cancelled",
+				FinishedAt: &recent,
+				Log:        "Build cancelled by NixHostForge.\n",
+			},
+			want: true,
+		},
+		{
+			name: "restart cancellation waits",
+			previous: &Build{
+				Status:     "cancelled",
+				FinishedAt: &recent,
+				Log:        "build output\n" + restartCancellationMessage + "\n",
+			},
+		},
+		{
+			name: "restart cancellation retried at deadline",
+			previous: &Build{
+				Status:     "cancelled",
+				FinishedAt: &expired,
+				Log:        restartCancellationMessage,
+			},
+			want: true,
+		},
+		{
+			name: "manual build bypasses restart cooldown",
+			previous: &Build{
+				Status:     "cancelled",
+				FinishedAt: &recent,
+				Log:        restartCancellationMessage,
+			},
+			manual: true,
+			want:   true,
+		},
 		{
 			name:     "manual retries failure",
 			previous: &Build{Status: "failed"},
@@ -35,10 +73,31 @@ func TestShouldBuild(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := ShouldBuild(tt.previous, tt.manual); got != tt.want {
+			if got := ShouldBuild(tt.previous, tt.manual, now); got != tt.want {
 				t.Fatalf("ShouldBuild() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestBuildLogKeepsStartAndEnd(t *testing.T) {
+	beginning := strings.Repeat("p", buildLogHeadSize)
+	middle := strings.Repeat("m", 2*buildLogTailSize)
+	ending := strings.Repeat("t", buildLogTailSize-len("\n/nix/store/result-host\n")) +
+		"\n/nix/store/result-host\n"
+	for _, chunkSize := range []int{8192, len(beginning + middle + ending)} {
+		var log buildLog
+		input := beginning + middle + ending
+		for offset := 0; offset < len(input); offset += chunkSize {
+			chunk := input[offset:min(offset+chunkSize, len(input))]
+			if n, err := log.Write([]byte(chunk)); n != len(chunk) || err != nil {
+				t.Fatalf("Write = %d, %v, want %d, nil", n, err, len(chunk))
+			}
+		}
+		expected := beginning + "\n\n[NixHostForge: middle of build log omitted]\n\n" + ending
+		if got := log.String(); got != expected {
+			t.Fatalf("log with chunk size %d did not retain the start and end", chunkSize)
+		}
 	}
 }
 

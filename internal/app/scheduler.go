@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -50,14 +49,28 @@ type notificationTarget struct {
 	Errors   bool   `json:"errors"`
 }
 
-func ShouldBuild(previous *Build, manual bool) bool {
+const (
+	restartCancellationMessage = "Build cancelled because NixHostForge restarted before this build finished."
+	restartRetryDelay          = 30 * time.Minute
+)
+
+func ShouldBuild(previous *Build, manual bool, now time.Time) bool {
 	if manual {
 		return true
 	}
 	if previous == nil {
 		return true
 	}
-	return previous.Status == "cancelled"
+	if previous.Status != "cancelled" {
+		return false
+	}
+	// Older build records also use this message. Pause and manual cancellations
+	// can still be retried immediately when automatic scheduling resumes.
+	if previous.FinishedAt != nil &&
+		strings.HasSuffix(strings.TrimSpace(previous.Log), restartCancellationMessage) {
+		return !now.Before(previous.FinishedAt.Add(restartRetryDelay))
+	}
+	return true
 }
 
 func (a *App) Run(ctx context.Context) {
@@ -160,7 +173,7 @@ func (a *App) checkOnce(ctx context.Context) {
 			log.Printf("load previous build for %s: %v", host, err)
 			continue
 		}
-		if !ShouldBuild(previous, false) {
+		if !ShouldBuild(previous, false, time.Now()) {
 			continue
 		}
 		if n := a.cancelSupersededPendingBuilds(
@@ -256,7 +269,7 @@ func (a *App) runBuild(
 	}
 	cmd := exec.CommandContext(buildCtx, "nix", append(args, attr)...)
 	cmd.Dir = repoDir
-	var output bytes.Buffer
+	var output buildLog
 	cmd.Stdout = &output
 	cmd.Stderr = &output
 	err = cmd.Run()

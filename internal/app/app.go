@@ -61,7 +61,7 @@ func New(cfg Config) (*App, error) {
 	app.slotsCond = sync.NewCond(&app.slotsMu)
 	if err := app.cancelStaleRunningBuilds(
 		context.Background(),
-		"Build cancelled because NixHostForge restarted before this build finished.",
+		restartCancellationMessage,
 	); err != nil {
 		_ = store.Close()
 		return nil, err
