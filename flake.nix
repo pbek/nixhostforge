@@ -8,7 +8,7 @@
   outputs =
     { self, nixpkgs }:
     let
-      version = "0.8.0";
+      version = "0.8.1";
       systems = [
         "aarch64-darwin"
         "aarch64-linux"
